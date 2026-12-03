@@ -1,0 +1,56 @@
+# Upkeep / Manutenção
+
+A maintenance list and asset inventory in the SPRAWL design system, published as two claude.ai artifacts built from one template.
+
+| Version | Artifact | Slug |
+|---|---|---|
+| English | Upkeep | `cac530bd-9e75-4dbf-a64a-231aab54ca1e` |
+| Português (pt-BR) | Manutenção | `229f2e53-4833-430e-978e-8c7795d2e37d` |
+
+## Files
+
+- `src/index.html`: the page template. Static text is written as `{{key}}`; script text goes through `t('key')`.
+- `build.py`: the strings table (English and Portuguese side by side) and the build. It stops if a key is missing in either language or a placeholder is left unfilled.
+- `sprawl.css`: SPRAWL tokens, components and page shell, copied unchanged from `thatbashprojectwithOllama/web/sprawl/sprawl.css`.
+- `dist/` (ignored): build output, one folder per language, each with `index.html` and `sprawl.css`.
+
+## Build
+
+```sh
+python3 build.py
+```
+
+## Publish
+
+Each artifact is published from its `dist/<lang>/` folder as two files, `index.html` and `sprawl.css`, with the Claude artifacts tools (`publish_files`, with the slug and the current version).
+
+Each page declares these capabilities. When adding one, declare first, then publish the code that uses it:
+
+```json
+{"db": {}, "user": {}, "downloads": true,
+ "mcp": {"servers": [{"server": "Google Calendar",
+   "tools": ["list_calendars", "list_events", "create_event", "update_event", "delete_event"]}]}}
+```
+
+## Data
+
+Each table is one document at `data/users/<viewer id>/<table>` in the artifact's store, shaped `{rows: [...], v: 1}`. That path is private to each viewer. Outside claude.ai the page falls back to `localStorage` and says so.
+
+| Table | Holds |
+|---|---|
+| `items` | Assets: kind, tag, quantity, condition, environment, slot, owner, acquired |
+| `tasks` | Actions: item, status, priority, due, repeat days, person, place, way to do it, health flag, completion log, calendar event link |
+| `people` | People; one may be marked as the viewer (`self`) for the Health tab |
+| `places` | Environments |
+| `tracks` | Loose tracks |
+| `methods` | Ways to do it: steps, needs, minutes |
+| `links` | Web links between any two records: `next` (directed, forms paths) or `rel` |
+| `meds` | Medications: dose, units per dose, doses per day, stock, pack, warning threshold, taken log |
+| `vitals` | Measurements: metric, value, unit, date |
+| `prefs` | Calendar choice, last sync, event deletions waiting for the next sync |
+
+The two artifacts have separate stores. Move data between them with Copy/Download JSON and Import JSON.
+
+## Google Calendar sync
+
+The Board panel calls the viewer's Google Calendar connector through the `mcp` capability, only when Sync is pressed. Each open task with a due date becomes one all-day, non-blocking event, with no notifications. An event is updated when its task changes and deleted when the task is done, loses its date or is deleted. Each event description ends with a marker `upk<task id>`, used to find an event when a create response carries no id.
