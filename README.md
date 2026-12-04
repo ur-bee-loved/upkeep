@@ -32,6 +32,25 @@ Each page declares these capabilities. When adding one, declare first, then publ
    "tools": ["list_calendars", "list_events", "create_event", "update_event", "delete_event"]}]}}
 ```
 
+## Raspberry Pi
+
+`server.py` serves both languages (`/en/`, `/pt/`) and keeps all data in `upkeep.json`. Both languages share one dataset. It uses only the Python standard library (3.7 or newer).
+
+- Each table has a revision number. A save based on an older revision is refused (409) and that tab reloads the table, so two devices never silently overwrite each other.
+- Writes are atomic (temp file, then rename). The first write each day copies the file to `backups/upkeep-YYYY-MM-DD.json`; the last 30 are kept.
+- There is no login. Keep it on loopback and your VPN address; never forward the port to the internet.
+- Google Calendar sync only works inside claude.ai, so its panel says so on the Pi.
+
+Install or update, on the Pi, from this folder:
+
+```sh
+sudo sh deploy/install.sh
+```
+
+The script builds the pages, creates a `upkeep` system user and copies the files to `/opt/upkeep`. It installs `upkeep.service` (sandboxed, data in `/var/lib/upkeep`) listening on 127.0.0.1 and the first VPN address it finds (`zt*`, `tailscale*`, `wg*` or `tun*`), port 8090. Override with `PORT`, `HOSTS` or `LANG_DEFAULT`, e.g. `sudo PORT=8095 LANG_DEFAULT=pt sh deploy/install.sh`.
+
+Logs: `journalctl -u upkeep -e`. Run locally for testing: `python3 build.py && python3 server.py --port 8090`.
+
 ## Tabs
 
 Board · Web · Tasks (sub-tabs: Tasks, Ways to do it) · Items · People · Health · Environments · Loose tracks. `#methods` redirects to `#ways`.

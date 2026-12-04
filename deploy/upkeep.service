@@ -1,0 +1,26 @@
+[Unit]
+Description=Upkeep maintenance list and inventory
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=upkeep
+Group=upkeep
+ExecStart=/usr/bin/python3 /opt/upkeep/server.py --root /opt/upkeep/dist --data /var/lib/upkeep --host @HOSTS@ --port @PORT@ --lang @LANG@
+StateDirectory=upkeep
+StateDirectoryMode=0700
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

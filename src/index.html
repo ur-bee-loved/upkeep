@@ -1275,7 +1275,53 @@ function setSync(s){
 }
 
 function persist(tables){tables.forEach(x=>dirty.add(x));setSync('saving');clearTimeout(saveTimer);saveTimer=setTimeout(flush,450)}
+const REV={};
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  let j=null;try{j=await r.json()}catch(_){}
+  return {ok:r.ok,status:r.status,j};
+}
+async function tryServer(){
+  try{
+    const r=await api('GET','/api/state');
+    if(!r.ok||!r.j||!r.j.tables||typeof r.j.tables!=='object')return false;
+    mode='server';
+    for(const x of TABLES){const d=r.j.tables[x];S[x]=d&&Array.isArray(d.rows)?d.rows:[];REV[x]=d&&+d.rev||0;loaded.add(x)}
+    $('#telePriv').textContent=t('tele.server');$('#dlBtn').hidden=false;
+    setSync('ok');queueRender();
+    setInterval(poll,15000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+    return true;
+  }catch(e){return false}
+}
+async function poll(){
+  if(mode!=='server'||document.hidden)return;
+  try{
+    const r=await api('GET','/api/revs');if(!r.ok||!r.j){setSync('err');return}
+    let changed=false;
+    for(const x of TABLES){
+      if((+r.j[x]||0)===REV[x]||dirty.has(x)||writing.has(x))continue;
+      const g=await api('GET','/api/table/'+x);
+      if(g.ok&&g.j&&!dirty.has(x)&&!writing.has(x)){S[x]=Array.isArray(g.j.rows)?g.j.rows:[];REV[x]=+g.j.rev||0;changed=true}
+    }
+    if(changed)queueRender();
+    if(!dirty.size&&!writing.size)setSync('ok');
+  }catch(e){setSync('err')}
+}
+async function writeS(tb){
+  dirty.delete(tb);writing.add(tb);
+  try{
+    const r=await api('PUT','/api/table/'+tb,{rows:S[tb],rev:REV[tb]||0});
+    if(r.status===409&&r.j){S[tb]=Array.isArray(r.j.rows)?r.j.rows:[];REV[tb]=+r.j.rev||0;toast(t('to.conflict'),false);queueRender()}
+    else if(!r.ok||!r.j)throw new Error(String(r.status));
+    else REV[tb]=+r.j.rev||0;
+  }catch(e){setSync('err');toast(t('to.srvfail'),false);writing.delete(tb);dirty.add(tb);clearTimeout(saveTimer);saveTimer=setTimeout(flush,10000);return}
+  writing.delete(tb);
+  if(dirty.has(tb))return writeS(tb);
+  if(!dirty.size&&!writing.size)setSync('ok');
+}
 function flush(){
+  if(mode==='server'){for(const x of [...dirty])if(!writing.has(x))writeS(x);return}
   if(mode==='local'){try{localStorage.setItem(LSK,JSON.stringify(S));setSync('local')}catch(e){setSync('err');toast(t('to.refused'),false)}dirty.clear();return}
   if(mode!=='db')return;
   for(const x of [...dirty])if(!writing.has(x))writeT(x);
@@ -1504,6 +1550,7 @@ document.addEventListener('click',async e=>{
   else if(a==='dense'){iDense=b.dataset.v==='1';saveIPref();queueRender()}
   else if(a==='foldall'){if(b.dataset.v==='1')rackKeys.forEach(k=>fold.add(k));else rackKeys.forEach(k=>fold.delete(k));try{localStorage.setItem(FOLDK,JSON.stringify([...fold]))}catch(_){}queueRender()}
   else if(a==='copy'){try{await navigator.clipboard.writeText(exportJSON());toast(t('to.copied'))}catch(_){toast(t('to.clipfail'),false)}}
+  else if(a==='dl'&&!dl){const u=URL.createObjectURL(new Blob([exportJSON()],{type:'application/json'})),an=document.createElement('a');an.href=u;an.download=`upkeep-${today()}.json`;document.body.appendChild(an);an.click();an.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
   else if(a==='dl'&&dl){try{await dl.save({filename:`upkeep-${LANG}-${today()}.json`,data:exportJSON()});toast(t('to.dlSaved'))}catch(err){if(!err||err.code!=='declined')toast(t('to.dlfail'),false)}}
   else if(a==='import')$('#importFile').click();
 });
@@ -1552,7 +1599,7 @@ function goLocal(why){
 async function boot(){
   route();setSync('connecting');
   const c=window.claude;
-  if(!c||typeof c.use!=='function'){goLocal(t('loc.noClaude'));return}
+  if(!c||typeof c.use!=='function'){if(await tryServer())return;goLocal(t('loc.noClaude'));return}
   let db=null,user=null,me=null;
   try{[db,user]=await Promise.all([c.use('db'),c.use('user')]);me=user?await user.id():null}catch(e){}
   c.use('downloads').then(x=>{dl=x;$('#dlBtn').hidden=!x}).catch(()=>{});

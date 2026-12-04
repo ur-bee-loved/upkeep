@@ -567,6 +567,9 @@ S = {
  'ii.moveTo': ('// Move to', '// Mover para'),
  'ii.move': ('Move', 'Mover'),
  'ii.history': ('// History', '// Histórico'),
+ 'tele.server': ('Saved on this server', 'Salvo neste servidor'),
+ 'to.conflict': ('That table changed on another device, so it was reloaded. Redo your last edit if it is missing.', 'Essa tabela mudou em outro aparelho e foi recarregada. Refaça sua última edição se ela sumiu.'),
+ 'to.srvfail': ('The server did not save. Retrying in 10 s; keep this page open.', 'O servidor não salvou. Tentando de novo em 10 s; mantenha esta página aberta.'),
 }
 
 DYNAMIC = (['st.' + s for s in ('queued', 'active', 'held', 'blocked', 'done')]
