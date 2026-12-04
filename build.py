@@ -28,7 +28,8 @@ S = {
  'v.people': ('People', 'Pessoas'),
  'v.places': ('Environments', 'Ambientes'),
  'v.tracks': ('Loose tracks', 'Pontas soltas'),
- 'v.methods': ('Ways to do it', 'Como fazer'),
+ 'v.ways': ('Ways to do it', 'Como fazer'),
+ 'v.tasks': ('Tasks', 'Tarefas'),
  'qa.title': ('// Queue a task', '// Enfileirar tarefa'),
  'qa.ph': ('e.g. refill gas', 'ex.: recarregar o gás'),
  'req': ('Required', 'Obrigatório'),
@@ -546,12 +547,32 @@ S = {
  'cal.e.tool': ('Google Calendar refused a change: {m}', 'O Google Agenda recusou uma mudança: {m}'),
  'cal.e.other': ('Calendar error: {c}', 'Erro na agenda: {c}'),
  'm.cal': ('Cal', 'Agenda'),
+ 'sub.aria': ('Task sections', 'Seções de tarefas'),
+ 'tl.head': ('// All tasks', '// Todas as tarefas'),
+ 'tl.sort': ('Sort by', 'Ordenar por'),
+ 'tl.sDue': ('Due date', 'Prazo'),
+ 'tl.sName': ('Name', 'Nome'),
+ 'tl.showDone': ('Show done', 'Mostrar feitas'),
+ 'tl.repeat': ('Repeat', 'Repete'),
+ 'tl.newWay': ('+ New way…', '+ Novo modo…'),
+ 'tl.none': ('No tasks yet. Use + New task above.', 'Nenhuma tarefa ainda. Use + Nova tarefa acima.'),
+ 'th.task': ('Task', 'Tarefa'),
+ 'to.wayset': ('Way to do it set: {x}', 'Modo de fazer definido: {x}'),
+ 'to.wayclear': ('Way to do it removed', 'Modo de fazer removido'),
+ 'me.addTask': ('+ Task with this way', '+ Tarefa com este modo'),
+ 'it.dragHint': ('Drag a cell onto another rack to move it there. On a touch screen, open the asset and use Move to.',
+                 'Arraste uma célula para outro rack para movê-la. Em tela de toque, abra o item e use Mover para.'),
+ 'it.moved': ('Moved {x} → {to}', 'Movido {x} → {to}'),
+ 'it.none': ('none', 'nenhum'),
+ 'ii.moveTo': ('// Move to', '// Mover para'),
+ 'ii.move': ('Move', 'Mover'),
+ 'ii.history': ('// History', '// Histórico'),
 }
 
 DYNAMIC = (['st.' + s for s in ('queued', 'active', 'held', 'blocked', 'done')]
            + ['b.' + s for s in ('late', 'today', 'week', 'later', 'none', 'done')]
            + ['ty.' + s for s in ('items', 'tasks', 'people', 'places', 'tracks', 'methods')]
-           + ['v.' + s for s in ('board', 'web', 'items', 'people', 'health', 'places', 'tracks', 'methods')]
+           + ['v.' + s for s in ('board', 'web', 'tasks', 'items', 'people', 'health', 'places', 'tracks')]
            + ['nb.' + s for s in ('tasks', 'items', 'people', 'places', 'tracks', 'methods')]
            + [p + s for p in ('dh.new.', 'dh.edit.') for s in ('tasks', 'items', 'people', 'places', 'tracks', 'methods', 'meds')]
            + ['sync.' + s for s in ('ok', 'saving', 'connecting', 'local', 'err', 'slow')]

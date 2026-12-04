@@ -158,6 +158,18 @@ body{font:400 15px/1.55 var(--font-text);overflow-x:clip}
 .calmsg{margin:0;font:700 12px/1.45 var(--font-mono);letter-spacing:.04em}.calmsg.ok{color:var(--success)}.calmsg.err{color:var(--danger)}
 #calPanel .lkadd #calSel{grid-column:1/-1}
 #calPanel .lkadd .sp-btn{justify-self:start}
+.rack.drop-on{outline:2px solid var(--focus);outline-offset:2px}
+.rack.drop-on .rframe{background:color-mix(in srgb,var(--ice) 8%,var(--void))}
+.cell[draggable=true]{cursor:grab}
+.cell.dragging{opacity:.35}
+.dhint{margin:0 0 var(--space-16);font:400 13px/1.45 var(--font-text);color:var(--text-muted)}
+.subnav{margin-bottom:var(--space-24)}
+.subnav .sp-tab{display:inline-flex;align-items:center;height:40px;text-decoration:none}
+.tsort{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:var(--space-16)}
+.tsort .gsel{height:40px;width:auto}
+.tsort .sp-check{min-height:40px;align-items:center}
+.tsort .sp-check input{margin:0}
+.wsel{height:40px;width:100%;min-width:150px;padding-right:32px}
 .calhint{margin:0;font:400 13px/1.45 var(--font-text);color:var(--text-muted)}
 .sp-tele__dot.is-busy{background:var(--warning)}.sp-tele__dot.is-err{background:var(--danger)}.sp-tele__dot.is-local{background:var(--uv)}
 .toast{display:flex;align-items:center;gap:12px}
@@ -335,6 +347,7 @@ body{font:400 15px/1.55 var(--font-text);overflow-x:clip}
       <div class="filters" id="iHealth" aria-label="{{it.healthAria}}"></div>
       <div class="fl"><button class="sp-btn sp-btn--secondary sp-btn--small" type="button" data-do="foldall" data-v="0">{{i.expand}}</button><button class="sp-btn sp-btn--secondary sp-btn--small" type="button" data-do="foldall" data-v="1">{{i.collapse}}</button></div>
     </div>
+    <p class="dhint" id="iDragHint"></p>
     <div class="imain">
       <div class="racks" id="itemsList"></div>
       <aside class="sp-panel sp-reg iinsp" id="iInsp" aria-live="polite"></aside>
@@ -407,7 +420,21 @@ body{font:400 15px/1.55 var(--font-text);overflow-x:clip}
     </section>
   </section>
 
-  <section class="view" id="v-methods" aria-label="{{v.methods}}" hidden>
+  <section class="view" id="v-tasks" aria-label="{{v.tasks}}" hidden>
+    <nav class="sp-tabs subnav" aria-label="{{sub.aria}}"><a class="sp-tab" href="#tasks">{{v.tasks}}</a><a class="sp-tab" href="#ways">{{v.ways}}</a></nav>
+    <div class="tsort">
+      <label class="muted" for="tSort" style="font:700 11px/1 var(--font-mono);letter-spacing:.14em;text-transform:uppercase">{{tl.sort}}</label>
+      <select class="sp-input sp-input--select gsel" id="tSort"><option value="due">{{tl.sDue}}</option><option value="name">{{tl.sName}}</option><option value="item">{{f.item}}</option><option value="status">{{f.status}}</option></select>
+      <label class="sp-check"><input type="checkbox" id="tDone"><span class="sp-check__text"><span class="sp-check__label">{{tl.showDone}}</span></span></label>
+    </div>
+    <section class="sp-panel sp-reg">
+      <div class="sp-panel__head"><h2 class="sp-panel__title">{{tl.head}}</h2><span class="sp-tag sp-tone--ice" id="tCount"></span></div>
+      <div class="table-wrap"><table class="sp-table tbl"><thead><tr><th>{{f.status}}</th><th>{{th.task}}</th><th>{{f.item}}</th><th>{{f.due}}</th><th>{{tl.repeat}}</th><th>{{f.who}}</th><th>{{f.way}}</th><th></th></tr></thead><tbody id="tasksBody"></tbody></table></div>
+    </section>
+  </section>
+
+  <section class="view" id="v-ways" aria-label="{{v.ways}}" hidden>
+    <nav class="sp-tabs subnav" aria-label="{{sub.aria}}"><a class="sp-tab" href="#tasks">{{v.tasks}}</a><a class="sp-tab" href="#ways">{{v.ways}}</a></nav>
     <div class="grid" id="methodsList"></div>
   </section>
 </main>
@@ -437,8 +464,9 @@ const LANG='__LANG_CODE__';
 const t=(k,p)=>{let s=L[k]??k;if(p)for(const x in p)s=s.split('{'+x+'}').join(p[x]);return s};
 const TABLES=['items','tasks','people','places','tracks','methods','links','meds','vitals','prefs'];
 const GT=['items','tasks','people','places','tracks','methods'];
-const VIEWS=['board','web','items','people','health','places','tracks','methods'];
-const NEWFOR={board:'tasks',web:'tasks',health:'tasks',items:'items',people:'people',places:'places',tracks:'tracks',methods:'methods'};
+const VIEWS=['board','web','tasks','items','people','health','places','tracks'];
+const ROUTES=[...VIEWS,'ways'];
+const NEWFOR={board:'tasks',web:'tasks',tasks:'tasks',ways:'methods',health:'tasks',items:'items',people:'people',places:'places',tracks:'tracks',methods:'methods'};
 const ST={queued:['○','inactive'],active:['▶','running'],held:['◆','staged'],blocked:['✕','fault'],done:['●','online']};
 const PRIO={high:0,norm:1,low:2};
 const SCH={
@@ -593,6 +621,7 @@ function rItems(){
   document.querySelectorAll('[data-do=dense]').forEach(x=>x.setAttribute('aria-pressed',String((x.dataset.v==='1')===iDense)));
   $('#iHealth').innerHTML=HK.map(k=>`<button type="button" class="sp-chip sp-chip--${HKC[k]} hchip h-${k}" data-ih="${k}" aria-pressed="${iHl.has(k)}"><span aria-hidden="true">${HG[k]}</span>${t('hk.'+k)} ${pad(cnt[k])}</button>`).join('')+(iHl.size?`<button type="button" class="hlclear" data-do="hlclear">✕ ${t('hl.clear')}</button>`:'');
   if(iSel&&!byId('items',iSel))iSel=null;
+  $('#iDragHint').textContent=iGroup==='health'?'':t('it.dragHint');
   rIInsp();
   if(!S.items.length){rackKeys=[];$('#itemsList').innerHTML=emptyPanel(t('i.none'),t('i.noneText'),newBtn('items',t('b.newItem')));return}
   const m=new Map(),add=(key,lab,ref,pre,it)=>{if(!m.has(key))m.set(key,{key,lab,ref,pre,items:[]});if(it)m.get(key).items.push(it)};
@@ -615,15 +644,16 @@ function rack(g,HM){
   const cells=g.items.sort(byName('items')).map(it=>{const h=HM.get(it.id);cnt[h.k]++;units+=qtyOf(it);const show=hit('items',it)&&(!iHl.size||iHl.has(h.k));if(show)hits++;return cell(it,h,show,iHl.size>0&&iHl.has(h.k))}).join('');
   const fk='rack:'+iGroup+':'+g.key,open=q?hits>0:!fold.has(fk),n=g.items.length,act=!!q||iHl.size>0;
   const pre=g.pre?Object.entries(g.pre).map(([k,v])=>` data-${k}="${esc(v)}"`).join(''):'';
-  return `<section class="sp-panel sp-reg rack${act&&!hits?' no-hits':''}" aria-label="${esc(g.lab)}"><div class="sp-panel__head"><h2 class="sp-panel__title"><button type="button" class="fold" aria-expanded="${open}" data-fold="${esc(fk)}"><span class="chev" aria-hidden="true">▾</span>${esc(g.lab)}</button></h2><span class="rsub"><span>${t('it.sub',{n:pad(n),u:pad(units)})}</span>${HK.filter(k=>cnt[k]).map(k=>`<span class="h-${k} hc">${HG[k]} ${pad(cnt[k])}</span>`).join('')}${act?`<span>${t('it.hits',{n:pad(hits)})}</span>`:''}</span><span class="ract">${g.ref?`<button type="button" class="sp-btn sp-btn--secondary" data-open="${esc(g.ref)}">${t('it.editGroup')}</button>`:''}${g.pre?`<button type="button" class="sp-btn sp-btn--secondary" data-do="new" data-t="items"${pre}>${t('it.addHere')}</button>`:''}</span></div>${n?`<div class="hbar" aria-hidden="true">${HK.filter(k=>cnt[k]).map(k=>`<span class="h-${k}" style="flex:${cnt[k]}"></span>`).join('')}</div>`:''}${open?(n?`<div class="rframe${iDense?' compact':''}">${cells}</div>`:`<p class="panel-note">${t('it.empty')}</p>`):''}</section>`;
+  const dz=iGroup==='health'?'':` data-drop="${iGroup}" data-val="${esc(g.key.endsWith(':-')?'':iGroup==='kind'?g.lab:g.key.slice(2))}"`;
+  return `<section class="sp-panel sp-reg rack${act&&!hits?' no-hits':''}" aria-label="${esc(g.lab)}"${dz}><div class="sp-panel__head"><h2 class="sp-panel__title"><button type="button" class="fold" aria-expanded="${open}" data-fold="${esc(fk)}"><span class="chev" aria-hidden="true">▾</span>${esc(g.lab)}</button></h2><span class="rsub"><span>${t('it.sub',{n:pad(n),u:pad(units)})}</span>${HK.filter(k=>cnt[k]).map(k=>`<span class="h-${k} hc">${HG[k]} ${pad(cnt[k])}</span>`).join('')}${act?`<span>${t('it.hits',{n:pad(hits)})}</span>`:''}</span><span class="ract">${g.ref?`<button type="button" class="sp-btn sp-btn--secondary" data-open="${esc(g.ref)}">${t('it.editGroup')}</button>`:''}${g.pre?`<button type="button" class="sp-btn sp-btn--secondary" data-do="new" data-t="items"${pre}>${t('it.addHere')}</button>`:''}</span></div>${n?`<div class="hbar" aria-hidden="true">${HK.filter(k=>cnt[k]).map(k=>`<span class="h-${k}" style="flex:${cnt[k]}"></span>`).join('')}</div>`:''}${open?(n?`<div class="rframe${iDense?' compact':''}">${cells}</div>`:`<p class="panel-note">${t('it.empty')}</p>`):''}</section>`;
 }
 function cell(it,h,show,lit){
   const id=esc(it.id),kind=String(it.kind||'').trim(),lk=inLinks(it),ls=openLoose(it).length>0,bc=badCond(it),qty=qtyOf(it),sel=iSel===it.id;
   const aria=[it.name,h.w,kind,qty!==1?'×'+qty:'',bc?t('cond.'+it.cond):''].filter(Boolean).join(', ');
   const cls=`cell h-${h.k}${show?'':' dim'}${lit&&show?' hl':''}${lk?' linked':''}${ls?' loose':''}${bc?' cond':''}${sel?' sel':''}`;
-  if(iDense)return `<button type="button" class="${cls}" data-cell="${id}" aria-label="${esc(aria)}" aria-pressed="${sel}"><span class="cc"><b aria-hidden="true">${HG[h.k]}</b>${esc((kind||it.name||'?').slice(0,3))}</span></button>`;
+  if(iDense)return `<button type="button" class="${cls}" data-cell="${id}"${iGroup!=='health'?' draggable="true"':''} aria-label="${esc(aria)}" aria-pressed="${sel}"><span class="cc"><b aria-hidden="true">${HG[h.k]}</b>${esc((kind||it.name||'?').slice(0,3))}</span></button>`;
   const foot=h.next?dueTag(h.next):`<span class="cg">${HG[h.k]} ${esc(h.w)}</span>`;
-  return `<button type="button" class="${cls}" data-cell="${id}" aria-label="${esc(aria)}" aria-pressed="${sel}"><span class="ck"><span>${kind?'[ '+esc(kind)+' ]':'&nbsp;'}</span><span><span class="cg" aria-hidden="true">${HG[h.k]}</span>${qty!==1?` <span class="${qty===0?'qz':''}">×${pad(qty)}</span>`:''}</span></span><span class="cn">${esc(it.name||t('untitled'))}</span><span class="cf">${foot}<span class="marks" aria-hidden="true">${lk?'<i class="mk link"></i>':''}${ls?'<i class="mk loose"></i>':''}${bc?'<i class="mk cond"></i>':''}</span></span></button>`;
+  return `<button type="button" class="${cls}" data-cell="${id}"${iGroup!=='health'?' draggable="true"':''} aria-label="${esc(aria)}" aria-pressed="${sel}"><span class="ck"><span>${kind?'[ '+esc(kind)+' ]':'&nbsp;'}</span><span><span class="cg" aria-hidden="true">${HG[h.k]}</span>${qty!==1?` <span class="${qty===0?'qz':''}">×${pad(qty)}</span>`:''}</span></span><span class="cn">${esc(it.name||t('untitled'))}</span><span class="cf">${foot}<span class="marks" aria-hidden="true">${lk?'<i class="mk link"></i>':''}${ls?'<i class="mk loose"></i>':''}${bc?'<i class="mk cond"></i>':''}</span></span></button>`;
 }
 function rIInsp(){
   const el=$('#iInsp'),it=byId('items',iSel);
@@ -633,7 +663,7 @@ function rIInsp(){
   }
   const h=iHealth(it),id=esc(it.id),c=CONDS.includes(it.cond)?it.cond:'',qty=qtyOf(it),lt=openLoose(it);
   const cc=c==='repair'||c==='broken'?'sp-chip--fault':c==='worn'?'sp-chip--warn':'';
-  el.innerHTML=`<div class="sp-panel__head"><h2 class="sp-panel__title"><button type="button" class="ttl" data-open="items:${id}">${esc(it.name||t('untitled'))}</button></h2>${it.kind?`<span class="sp-tag sp-tone--static">[ ${esc(it.kind)} ]</span>`:''}</div><div class="pad"><div class="row-btns"><span class="sp-chip sp-chip--${HKC[h.k]}"><span aria-hidden="true">${HG[h.k]}</span>${esc(h.w)}</span>${c?`<span class="sp-chip ${cc}">${t('cond.'+c)}</span>`:''}</div><div class="leaders" style="padding:0">${leader(t('ld.tag'),esc(it.serial))}${leader(t('ld.qty'),`<span class="${qty===0?'qz':''}">${pad(qty)}</span>`)}${leader(t('ld.env'),link('places',it.place))}${leader(t('ld.slot'),esc(it.slot))}${leader(t('ld.owner'),link('people',it.person))}${leader(t('ld.acquired'),okDate(it.acquired)?esc(it.acquired):'')}${leader(t('ld.next'),h.next?dueTag(h.next):'')}</div><section><h3 class="ghead">${t('ii.tasks')} [ ${pad(h.open.length)} ]</h3>${h.open.length?h.open.map(x=>taskRow(x,{noItem:1})).join(''):`<p class="muted">${t('ii.noTasks')}</p>`}</section>${lt.length?`<section><h3 class="ghead">${t('rel.tracks')}</h3><ul class="glist">${lt.map(k=>`<li>${link('tracks',k.id)}</li>`).join('')}</ul></section>`:''}${it.note?`<p class="pnote">${esc(it.note)}</p>`:''}<div class="row-btns"><button type="button" class="sp-btn sp-btn--primary sp-btn--small" data-do="new" data-t="tasks" data-item="${id}">${t('i.task')}</button><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-open="items:${id}">${t('i.edit')}</button><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-do="toweb" data-k="items:${id}">${t('dr.web')}</button></div></div>`;
+  el.innerHTML=`<div class="sp-panel__head"><h2 class="sp-panel__title"><button type="button" class="ttl" data-open="items:${id}">${esc(it.name||t('untitled'))}</button></h2>${it.kind?`<span class="sp-tag sp-tone--static">[ ${esc(it.kind)} ]</span>`:''}</div><div class="pad"><div class="row-btns"><span class="sp-chip sp-chip--${HKC[h.k]}"><span aria-hidden="true">${HG[h.k]}</span>${esc(h.w)}</span>${c?`<span class="sp-chip ${cc}">${t('cond.'+c)}</span>`:''}</div><div class="leaders" style="padding:0">${leader(t('ld.tag'),esc(it.serial))}${leader(t('ld.qty'),`<span class="${qty===0?'qz':''}">${pad(qty)}</span>`)}${leader(t('ld.env'),link('places',it.place))}${leader(t('ld.slot'),esc(it.slot))}${leader(t('ld.owner'),link('people',it.person))}${leader(t('ld.acquired'),okDate(it.acquired)?esc(it.acquired):'')}${leader(t('ld.next'),h.next?dueTag(h.next):'')}</div><section><h3 class="ghead">${t('ii.tasks')} [ ${pad(h.open.length)} ]</h3>${h.open.length?h.open.map(x=>taskRow(x,{noItem:1})).join(''):`<p class="muted">${t('ii.noTasks')}</p>`}</section>${lt.length?`<section><h3 class="ghead">${t('rel.tracks')}</h3><ul class="glist">${lt.map(k=>`<li>${link('tracks',k.id)}</li>`).join('')}</ul></section>`:''}${it.note?`<p class="pnote">${esc(it.note)}</p>`:''}<section><h3 class="ghead">${t('ii.moveTo')}</h3><div class="lkadd"><select class="sp-input sp-input--select" id="iMove" aria-label="${t('ii.moveTo')}"><option value="">${t('it.noPlace')}</option>${[...S.places].sort(byName('places')).map(p=>`<option value="${esc(p.id)}"${p.id===it.place?' selected':''}>${esc(p.name)}</option>`).join('')}</select><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-do="imove" data-id="${id}">${t('ii.move')}</button></div></section>${(it.moves||[]).length?`<section><h3 class="ghead">${t('ii.history')}</h3><ul class="glist">${it.moves.slice(0,8).map(mv=>`<li><span>${esc(t('f.'+({place:'env',person:'owner',kind:'kind'}[mv.k]||'env')))}: ${esc(moveName(mv.k,mv.f,mv.fn)||t('it.none'))} → ${esc(moveName(mv.k,mv.t,mv.tn)||t('it.none'))}</span><span class="muted">${esc(mv.d||'')}</span></li>`).join('')}</ul></section>`:''}<div class="row-btns"><button type="button" class="sp-btn sp-btn--primary sp-btn--small" data-do="new" data-t="tasks" data-item="${id}">${t('i.task')}</button><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-open="items:${id}">${t('i.edit')}</button><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-do="toweb" data-k="items:${id}">${t('dr.web')}</button></div></div>`;
 }
 function iTipShow(btn){
   const it=byId('items',btn.dataset.cell);if(!it)return;
@@ -647,6 +677,54 @@ function iTipShow(btn){
   tip.style.top=Math.max(tip.offsetHeight+18,r.top)+'px';
 }
 function iTipHide(){const tp=$('#iTip');if(tp)tp.hidden=true}
+function moveName(k,v,fallback){if(!v)return '';if(k==='place')return nameOf('places',v)||fallback||'';if(k==='person')return nameOf('people',v)||fallback||'';return v}
+function moveItem(id,k,val){
+  const it=byId('items',id);if(!it||!['place','person','kind'].includes(k))return;
+  const old=k==='kind'?String(it.kind||'').trim():(it[k]||'');
+  if(old===val)return;
+  const fn=moveName(k,old),tn=moveName(k,val);
+  mut(['items','tasks'],()=>{
+    if(k==='place')S.tasks.forEach(x=>{if(x.item===it.id&&x.status!=='done'&&(x.place||'')===old)x.place=val});
+    it[k]=val;
+    it.moves=[{d:today(),k,f:old,t:val,fn,tn},...(it.moves||[])].slice(0,20);
+  },t('it.moved',{x:it.name||'',to:tn||t('it.none')}));
+}
+let dragItem=null;
+{
+  const L3=$('#itemsList'),clear=()=>document.querySelectorAll('.rack.drop-on,.cell.dragging').forEach(x=>x.classList.remove('drop-on','dragging'));
+  L3.addEventListener('dragstart',e=>{const c=e.target.closest('[data-cell]');if(!c||iGroup==='health')return;dragItem=c.dataset.cell;try{e.dataTransfer.setData('text/plain',dragItem);e.dataTransfer.effectAllowed='move'}catch(_){}iTipHide();c.classList.add('dragging')});
+  L3.addEventListener('dragend',()=>{dragItem=null;clear()});
+  L3.addEventListener('dragover',e=>{const r=e.target.closest('[data-drop]');if(!r||!dragItem)return;e.preventDefault();try{e.dataTransfer.dropEffect='move'}catch(_){}document.querySelectorAll('.rack.drop-on').forEach(x=>{if(x!==r)x.classList.remove('drop-on')});r.classList.add('drop-on')});
+  L3.addEventListener('dragleave',e=>{const r=e.target.closest('[data-drop]');if(r&&!r.contains(e.relatedTarget))r.classList.remove('drop-on')});
+  L3.addEventListener('drop',e=>{const r=e.target.closest('[data-drop]');if(!r||!dragItem)return;e.preventDefault();const id=dragItem;dragItem=null;clear();moveItem(id,r.dataset.drop,r.dataset.val)});
+}
+
+let tSort='due',tDone=false;
+const SORD={active:0,queued:1,held:2,blocked:3,done:4};
+function rTasks(){
+  const list=S.tasks.filter(x=>(tDone||x.status!=='done')&&hit('tasks',x));
+  const byT=(a,b)=>String(a.title||'').localeCompare(String(b.title||''),LANG);
+  list.sort(tSort==='name'?byT:tSort==='item'?((a,b)=>nameOf('items',a.item).localeCompare(nameOf('items',b.item),LANG)||byDue(a,b)):tSort==='status'?((a,b)=>(SORD[a.status]??1)-(SORD[b.status]??1)||byDue(a,b)):((a,b)=>(a.status==='done')-(b.status==='done')||byDue(a,b)));
+  $('#tCount').textContent=`[ ${pad(list.length)} ]`;
+  $('#tSort').value=tSort;$('#tDone').checked=tDone;
+  const ms=[...S.methods].sort(byName('methods'));
+  $('#tasksBody').innerHTML=list.length?list.map(x=>{
+    const id=esc(x.id),st=ST[x.status]?x.status:'queued';
+    const way=`<select class="sp-input sp-input--select wsel" data-way="${id}" aria-label="${esc(t('f.way')+': '+(x.title||''))}"><option value="">${t('dr.none')}</option>${ms.map(m=>`<option value="${esc(m.id)}"${m.id===x.method?' selected':''}>${esc(m.name)}</option>`).join('')}<option value="__new">${t('tl.newWay')}</option></select>`;
+    const btn=x.status==='done'?`<button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-do="reopen" data-id="${id}">${t('btn.reopen')}</button>`:`<button type="button" class="sp-btn sp-btn--bar sp-btn--small" data-do="done" data-id="${id}">${t('btn.done')}</button>`;
+    return `<tr>${[[t('f.status'),chip(st)],[t('th.task'),`<button type="button" class="ttl" data-open="tasks:${id}">${esc(x.title||t('untitled'))}</button>${x.health?` <span class="sp-tone--acid">${t('m.health')}</span>`:''}`],[t('f.item'),link('items',x.item)],[t('f.due'),dueTag(x)],[t('tl.repeat'),+x.every>0?esc(t('m.every',{n:pad(+x.every)})):''],[t('f.who'),link('people',x.person)],[t('f.way'),way],['',btn]].map(([l,v])=>`<td data-l="${esc(l)}">${v}</td>`).join('')}</tr>`;
+  }).join(''):`<tr><td class="muted">${S.tasks.length?t('tb.noMatch'):t('tl.none')}</td></tr>`;
+}
+{
+  $('#tSort').addEventListener('change',e=>{tSort=e.target.value;queueRender()});
+  $('#tDone').addEventListener('change',e=>{tDone=e.target.checked;queueRender()});
+  document.addEventListener('change',e=>{
+    const sl=e.target&&e.target.closest&&e.target.closest('[data-way]');if(!sl)return;
+    const x=byId('tasks',sl.dataset.way);if(!x)return;
+    if(sl.value==='__new'){sl.value=x.method||'';openDrawer('methods',null,{},{assign:x.id});return}
+    const v=sl.value;mut(['tasks'],()=>{x.method=v},v?t('to.wayset',{x:nameOf('methods',v)}):t('to.wayclear'));
+  });
+}
 {
   const L2=$('#itemsList');
   L2.addEventListener('pointerover',e=>{const c=e.target.closest('[data-cell]');if(c&&e.pointerType!=='touch')iTipShow(c)});
@@ -886,7 +964,7 @@ function rMethods(){
   const list=S.methods.filter(m=>hit('methods',m)).sort(byName('methods'));
   $('#methodsList').innerHTML=list.length?list.map(m=>{
     const used=S.tasks.filter(x=>x.method===m.id),steps=stepsOf(m),id=esc(m.id);
-    return `<section class="sp-panel sp-reg" aria-label="${esc(m.name)}"><div class="sp-panel__head"><h2 class="sp-panel__title"><button type="button" class="ttl" data-open="methods:${id}">${esc(m.name||t('untitled'))}</button></h2>${+m.mins>0?`<span class="sp-tag sp-tone--ice">${t('me.min',{n:pad(+m.mins)})}</span>`:''}</div><div class="pbody">${m.needs?`<div class="leaders">${leader(t('ld.needs'),esc(m.needs))}</div>`:''}${steps.length?`<ol class="steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:`<p class="pnote muted">${t('me.noSteps')}</p>`}<div class="leaders">${leader(t('ld.used'),used.length?used.map(x=>link('tasks',x.id)).join(', '):'')}</div></div><div class="ibar"><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-open="methods:${id}">${t('me.edit')}</button></div></section>`;
+    return `<section class="sp-panel sp-reg" aria-label="${esc(m.name)}"><div class="sp-panel__head"><h2 class="sp-panel__title"><button type="button" class="ttl" data-open="methods:${id}">${esc(m.name||t('untitled'))}</button></h2>${+m.mins>0?`<span class="sp-tag sp-tone--ice">${t('me.min',{n:pad(+m.mins)})}</span>`:''}</div><div class="pbody">${m.needs?`<div class="leaders">${leader(t('ld.needs'),esc(m.needs))}</div>`:''}${steps.length?`<ol class="steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:`<p class="pnote muted">${t('me.noSteps')}</p>`}<div class="leaders">${leader(t('ld.used'),used.length?used.map(x=>link('tasks',x.id)).join(', '):'')}</div></div><div class="ibar"><button type="button" class="sp-btn sp-btn--secondary sp-btn--small" data-open="methods:${id}">${t('me.edit')}</button><button type="button" class="sp-btn sp-btn--primary sp-btn--small" data-do="new" data-t="tasks" data-method="${id}">${t('me.addTask')}</button></div></section>`;
   }).join(''):S.methods.length?emptyPanel(t('b.noMatch'),t('me.noMatchText'),''):emptyPanel(t('me.none'),t('me.noneText'),newBtn('methods',t('me.new')));
 }
 
@@ -1166,18 +1244,20 @@ function readouts(){
 }
 
 function chrome(){
-  $('#tabs').innerHTML=VIEWS.map(k=>`<a class="sp-tab" role="tab" href="#${k}" aria-selected="${k===view}"${k===view?' aria-current="page"':''} style="display:inline-flex;align-items:center;text-decoration:none">${t('v.'+k)}</a>`).join('');
+  const tabOn=view==='ways'?'tasks':view;
+  $('#tabs').innerHTML=VIEWS.map(k=>`<a class="sp-tab" role="tab" href="#${k}" aria-selected="${k===tabOn}"${k===tabOn?' aria-current="page"':''} style="display:inline-flex;align-items:center;text-decoration:none">${t('v.'+k)}</a>`).join('');
   $('#filters').hidden=view!=='board';
   $('#filters').innerHTML=Object.entries(ST).map(([k,[g,c]])=>`<button type="button" class="sp-chip sp-chip--${c} st-${k}" data-f="${k}" aria-pressed="${hl.has(k)}"><span aria-hidden="true">${g}</span>${t('st.'+k)} ${pad(S.tasks.filter(x=>(ST[x.status]?x.status:'queued')===k).length)}</button>`).join('')+(hl.size?`<button type="button" class="hlclear" data-do="hlclear">✕ ${t('hl.clear')}</button>`:'');
   $('#newBtn').textContent=t('nb.'+NEWFOR[view]);
-  for(const k of VIEWS)$('#v-'+k).hidden=k!==view;
+  for(const k of ROUTES)$('#v-'+k).hidden=k!==view;
+  document.querySelectorAll('.subnav a').forEach(a=>{const on=a.getAttribute('href')==='#'+view;a.setAttribute('aria-selected',String(on));if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   const sel=$('#qItem'),cur=sel.value;
   sel.innerHTML=`<option value="">${t('qa.noItem')}</option>`+[...S.items].sort(byName('items')).map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
   if(byId('items',cur))sel.value=cur;
 }
 
 let rq=false;
-function render(){rq=false;chrome();readouts();({board:rBoard,web:rGraph,items:rItems,people:rPeople,health:rHealth,places:rPlaces,tracks:rTracks,methods:rMethods})[view]()}
+function render(){rq=false;chrome();readouts();({board:rBoard,web:rGraph,items:rItems,people:rPeople,health:rHealth,places:rPlaces,tracks:rTracks,tasks:rTasks,ways:rMethods})[view]()}
 function queueRender(){if(!rq){rq=true;requestAnimationFrame(render)}}
 
 let toastT=null;
@@ -1282,11 +1362,11 @@ function linksSection(tb,id){
 }
 function refreshDrawerLinks(){if(D&&D.id&&$('#dLinks'))$('#dLinks').outerHTML=linksSection(D.t,D.id)}
 
-function openDrawer(tb,id,preset={}){
+function openDrawer(tb,id,preset={},ctx={}){
   if(D&&D.touched){toast(t('to.unsaved'),false);return}
   const base=id?byId(tb,id):null;if(id&&!base)return;
   if(!D)lastFocus=document.activeElement;
-  D={t:tb,id,rec:base?structuredClone(base):{...DEF[tb],...preset},touched:false};
+  D={t:tb,id,rec:base?structuredClone(base):{...DEF[tb],...preset},touched:false,ctx};
   const dr=$('#drawer'),rec=D.rec;
   dr.innerHTML=`<div class="dhead"><h2 class="sp-panel__title" id="dTitle">${t((id?'dh.edit.':'dh.new.')+tb)}</h2>${id?`<span class="sp-tag">[ ${esc(id.slice(-6).toUpperCase())} ]</span>`:''}<button type="button" class="xbtn" data-do="close" aria-label="${t('close')}"${id?'':' style="margin-left:auto"'}>✕</button></div><form id="dform" class="dbody" novalidate><div class="fgrid">${SCH[tb].map(f=>field(f,rec[f[0]])).join('')}</div>${id&&GT.includes(tb)?related(tb,rec)+linksSection(tb,id):''}<button type="submit" hidden></button></form><div class="dfoot"><button type="button" class="sp-btn sp-btn--primary" data-do="save">${id?t('dr.save'):t('dr.create')}</button>${tb==='tasks'&&id&&rec.status!=='done'?`<button type="button" class="sp-btn sp-btn--bar" data-do="donedr">${t('dr.logdone')}</button>`:''}${id&&GT.includes(tb)?`<button type="button" class="sp-btn sp-btn--secondary" data-do="toweb" data-k="${tb}:${esc(id)}">${t('dr.web')}</button>`:''}<button type="button" class="sp-btn sp-btn--secondary" data-do="close">${t('dr.cancel')}</button>${id?`<button type="button" class="sp-btn sp-btn--danger" data-do="del">${t('dr.del')}</button>`:''}</div>`;
   $('#scrim').hidden=false;dr.classList.add('open');dr.setAttribute('aria-hidden','false');$('#app').inert=true;
@@ -1297,7 +1377,7 @@ function closeDrawer(){
   if(lastFocus&&lastFocus.isConnected)lastFocus.focus();lastFocus=null;
 }
 function saveDrawer(){
-  const {t:tb,id,rec}=D;
+  const {t:tb,id,rec,ctx}=D;
   for(const [k,,kind] of SCH[tb]){const el=$('#f-'+k);let v=el.value;if(kind==='check')v=el.checked;else if(kind==='number')v=v===''?0:Math.max(0,Math.round(+v)||0);else if(kind==='open')v=v==='1';else v=v.trim();rec[k]=v}
   const rk=SCH[tb].find(f=>f[3])[0];
   if(!rec[rk]){const el=$('#f-'+rk);el.setAttribute('aria-invalid','true');$('#f-'+rk+'-err').hidden=false;el.focus();return}
@@ -1306,7 +1386,7 @@ function saveDrawer(){
   D.touched=false;
   const one=()=>{if(tb==='people'&&rec.self===true)S.people.forEach(p=>{if(p.id!==rec.id)p.self=false})};
   if(id)mut([tb],()=>{const i=S[tb].findIndex(r=>r.id===id);if(i>=0)S[tb][i]=rec;else S[tb].push(rec);one()},t('to.saved'));
-  else{rec.id=uid();rec.created=today();mut([tb],()=>{S[tb].push(rec);one()},t('to.created'))}
+  else{rec.id=uid();rec.created=today();const as=tb==='methods'&&ctx&&ctx.assign?byId('tasks',ctx.assign):null;mut(as?[tb,'tasks']:[tb],()=>{S[tb].push(rec);one();if(as){const x=byId('tasks',as.id);if(x)x.method=rec.id}},as?t('to.wayset',{x:rec.name}):t('to.created'))}
   closeDrawer();
 }
 
@@ -1387,7 +1467,7 @@ document.addEventListener('click',async e=>{
   if(fc){const k=fc.dataset.f;hl.has(k)?hl.delete(k):hl.add(k);queueRender();return}
   const b=e.target.closest('[data-do]');if(!b)return;
   const a=b.dataset.do,id=b.dataset.id;
-  if(a==='new'){const tb=b.dataset.t||NEWFOR[view],pre={};if(b.dataset.item){pre.item=b.dataset.item;const it=byId('items',pre.item);if(it&&it.place)pre.place=it.place}if(b.dataset.place)pre.place=b.dataset.place;if(b.dataset.person)pre.person=b.dataset.person;if(view==='health'&&tb==='tasks'){const me=selfP();pre.health=true;if(me)pre.person=me.id}openDrawer(tb,null,pre)}
+  if(a==='new'){const tb=b.dataset.t||NEWFOR[view],pre={};if(b.dataset.item){pre.item=b.dataset.item;const it=byId('items',pre.item);if(it&&it.place)pre.place=it.place}if(b.dataset.place)pre.place=b.dataset.place;if(b.dataset.person)pre.person=b.dataset.person;if(b.dataset.method)pre.method=b.dataset.method;if(view==='health'&&tb==='tasks'){const me=selfP();pre.health=true;if(me)pre.person=me.id}openDrawer(tb,null,pre)}
   else if(a==='took'){const m=byId('meds',id);if(m){const now=new Date();mut(['meds'],()=>{m.stock=Math.max(0,(+m.stock||0)-(+m.per||1));m.taken=[`${today()} ${pad(now.getHours())}:${pad(now.getMinutes())}`,...(m.taken||[])].slice(0,60)},t('to.took',{x:m.name}))}}
   else if(a==='refill'){const m=byId('meds',id);if(m){if(!(+m.pack>0)){toast(t('to.noPack'),false);openDrawer('meds',id);return}mut(['meds'],()=>{m.stock=(+m.stock||0)+(+m.pack)},t('to.refilled',{x:m.name}))}}
   else if(a==='vdel')mut(['vitals'],()=>S.vitals=S.vitals.filter(v=>v.id!==id),t('to.vdel'));
@@ -1418,6 +1498,7 @@ document.addEventListener('click',async e=>{
   else if(a==='calsync')calSync(false);
   else if(a==='calremove'){if(arm(b,'calrm',t('cal.confirmRemove')))calSync(true)}
   else if(a==='calload')calLoad();
+  else if(a==='imove'){const sl=$('#iMove');if(sl)moveItem(id,'place',sl.value)}
   else if(a==='clearq'){q='';$('#q').value='';hl.clear();queueRender()}
   else if(a==='hlclear'){hl.clear();iHl.clear();queueRender()}
   else if(a==='dense'){iDense=b.dataset.v==='1';saveIPref();queueRender()}
@@ -1455,7 +1536,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='l'&&view==='web'&&gSel&&!e.metaKey&&!e.ctrlKey){e.preventDefault();linkFrom=gSel;gClasses();rInsp()}
   else if(e.key==='z'&&(e.ctrlKey||e.metaKey)&&!e.shiftKey){e.preventDefault();doUndo()}
 });
-function route(){const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'board';if(view!=='web'){tipHide()}iTipHide();queueRender()}
+function route(){let h=location.hash.slice(1);if(h==='methods')h='ways';view=ROUTES.includes(h)?h:'board';if(view!=='web'){tipHide()}iTipHide();queueRender()}
 function tipHide(){const tp=$('#gTip');if(tp)tp.hidden=true}
 window.addEventListener('hashchange',route);
 

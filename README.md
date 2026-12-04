@@ -32,6 +32,12 @@ Each page declares these capabilities. When adding one, declare first, then publ
    "tools": ["list_calendars", "list_events", "create_event", "update_event", "delete_event"]}]}}
 ```
 
+## Tabs
+
+Board · Web · Tasks (sub-tabs: Tasks, Ways to do it) · Items · People · Health · Environments · Loose tracks. `#methods` redirects to `#ways`.
+
+Items are grouped into racks by environment, kind, owner or health. Dragging a cell onto another rack sets that field. When the environment changes, open tasks that pointed at the old place move with the item. Each move is logged on the item (`moves`, last 20). The item panel's Move to does the same without dragging.
+
 ## Data
 
 Each table is one document at `data/users/<viewer id>/<table>` in the artifact's store, shaped `{rows: [...], v: 1}`. That path is private to each viewer. Outside claude.ai the page falls back to `localStorage` and says so.
